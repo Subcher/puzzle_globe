@@ -1,0 +1,28 @@
+{
+  "name": "puzzle-globe",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "data": "node --max-old-space-size=12000 scripts/build-data.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "canvas-confetti": "^1.9.4",
+    "d3-geo": "^3.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-globe.gl": "^2.38.0",
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.0",
+    "i18n-iso-countries": "^7.14.0",
+    "mapshaper": "^0.8.13",
+    "vite": "^8.4.0"
+  }
+}
