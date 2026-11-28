@@ -4,20 +4,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="1e132f79-9129-48e0-bb6f-72ef177dc49c" name="Changes" comment="Update workspace configuration and enhance terminal settings">
+    <list default="true" id="1e132f79-9129-48e0-bb6f-72ef177dc49c" name="Changes" comment="Add progress bar to sidebar for province placement tracking">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/index.html" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/AkrotiriandDhekelia.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/AkrotiriandDhekelia.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/AmericanSamoa.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/AmericanSamoa.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/AntiguaandBarbuda.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/AntiguaandBarbuda.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/BonaireSintEustatiusandSaba.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/BonaireSintEustatiusandSaba.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/BosniaandHerzegovina.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/BosniaandHerzegovina.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/BouvetIsland.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/BouvetIsland.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/BritishIndianOceanTerritory.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/BritishIndianOceanTerritory.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/BritishVirginIslands.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/BritishVirginIslands.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/BurkinaFaso.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/BurkinaFaso.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/CaboVerde.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/CaboVerde.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/states/CaymanIslands.json" beforeDir="false" afterPath="$PROJECT_DIR$/states/CaymanIslands.json" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -32,6 +21,11 @@
     </option>
   </component>
   <component name="Git.Settings">
+    <option name="RECENT_BRANCH_BY_REPOSITORY">
+      <map>
+        <entry key="$PROJECT_DIR$" value="main" />
+      </map>
+    </option>
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
   <component name="GitHubPullRequestSearchHistory">{
@@ -71,14 +65,14 @@
     &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
     &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252&quot;: &quot;true&quot;,
     &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;update-states&quot;,
     &quot;ignore.virus.scanning.warn.message&quot;: &quot;true&quot;,
     &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
     &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
     &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
     &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
     &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;editor.preferences.inline.completion&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.keymap&quot;,
     &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
   }
 }</component>
@@ -110,7 +104,10 @@
       <workItem from="1763134492170" duration="84000" />
       <workItem from="1763134944948" duration="21587000" />
       <workItem from="1763286637096" duration="16670000" />
-      <workItem from="1763323468731" duration="4454000" />
+      <workItem from="1763323468731" duration="5208000" />
+      <workItem from="1763403758101" duration="7603000" />
+      <workItem from="1763458154514" duration="5964000" />
+      <workItem from="1763622488030" duration="7253000" />
     </task>
     <task id="LOCAL-00001" summary="Preparing for Puzzle Globe">
       <option name="closed" value="true" />
@@ -152,7 +149,39 @@
       <option name="project" value="LOCAL" />
       <updated>1763314900891</updated>
     </task>
-    <option name="localTasksCounter" value="6" />
+    <task id="LOCAL-00006" summary="Stable version">
+      <option name="closed" value="true" />
+      <created>1763327980899</created>
+      <option name="number" value="00006" />
+      <option name="presentableId" value="LOCAL-00006" />
+      <option name="project" value="LOCAL" />
+      <updated>1763327980899</updated>
+    </task>
+    <task id="LOCAL-00007" summary="Add all flags">
+      <option name="closed" value="true" />
+      <created>1763416818739</created>
+      <option name="number" value="00007" />
+      <option name="presentableId" value="LOCAL-00007" />
+      <option name="project" value="LOCAL" />
+      <updated>1763416818739</updated>
+    </task>
+    <task id="LOCAL-00008" summary="Add all flags">
+      <option name="closed" value="true" />
+      <created>1763490015353</created>
+      <option name="number" value="00008" />
+      <option name="presentableId" value="LOCAL-00008" />
+      <option name="project" value="LOCAL" />
+      <updated>1763490015353</updated>
+    </task>
+    <task id="LOCAL-00009" summary="Add progress bar to sidebar for province placement tracking">
+      <option name="closed" value="true" />
+      <created>1763623935876</created>
+      <option name="number" value="00009" />
+      <option name="presentableId" value="LOCAL-00009" />
+      <option name="project" value="LOCAL" />
+      <updated>1763623935876</updated>
+    </task>
+    <option name="localTasksCounter" value="10" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -164,7 +193,10 @@
     <MESSAGE value="Implement point selection and placement functionality on the globe" />
     <MESSAGE value="Enhance globe interaction with point placement and notification features" />
     <MESSAGE value="Update workspace configuration and enhance terminal settings" />
-    <option name="LAST_COMMIT_MESSAGE" value="Update workspace configuration and enhance terminal settings" />
+    <MESSAGE value="Stable version" />
+    <MESSAGE value="Add all flags" />
+    <MESSAGE value="Add progress bar to sidebar for province placement tracking" />
+    <option name="LAST_COMMIT_MESSAGE" value="Add progress bar to sidebar for province placement tracking" />
   </component>
   <component name="com.intellij.coverage.CoverageDataManagerImpl">
     <SUITE FILE_PATH="coverage/Puzzle_globe$index_html.dat" NAME="index.html Coverage Results" MODIFIED="1762979615847" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="WipCoverageRunner" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" />

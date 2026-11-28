@@ -252,6 +252,12 @@
         #placedPanel ul { margin:6px 0 12px 14px; padding:0; }
         #placedPanel li { margin:4px 0; list-style: disc; }
 
+        /* Progress bar in sidebar footer */
+        #progressWrap { padding: 8px 12px; box-sizing: border-box; }
+        #progressLabel { font-size: 13px; font-weight: 700; color: #222; margin-bottom: 6px; }
+        #progressBar { width: 100%; height: 10px; background: #e6e6e6; border-radius: 999px; overflow: hidden; }
+        #progressFill { width: 0%; height: 100%; background: linear-gradient(90deg,#10b981,#06b6d4); transition: width 300ms ease; }
+
     </style>
     <title>Giant Globe Puzzle</title>
 </head>
@@ -267,7 +273,15 @@
     </div>
     <div id="placedPanel"></div>
     <div id="sidebarContent"><!-- tiles --></div>
-    <div id="sidebarBottom"><button id="skipSidebar" style="width:100%; padding:8px;" onmousedown="event.preventDefault();">SKip</button></div>
+    <div id="sidebarBottom">
+        <div id="progressWrap">
+            <div id="progressLabel">Placées 0 / 0 provinces</div>
+            <div id="progressBar"><div id="progressFill"></div></div>
+        </div>
+        <div style="padding:8px;">
+            <button id="skipSidebar" style="width:100%; padding:8px;" onmousedown="event.preventDefault();">Skip</button>
+        </div>
+    </div>
 </div>
 <div id="cesiumContainer"></div>
 <!-- floating Placer button shown when clicking a point -->
@@ -353,7 +367,30 @@
 
     function updateScoreDisplay(){ const el = document.getElementById('scoreDisplay'); if(el) el.textContent = `Score: ${score}`; }
 
-    function isPlaced(name) { return placedProvinces.some(p => p.name === name); }
+    // Progress bar helpers
+    function getTotalFeatureCount(){
+        try{
+            const ents = (viewer && viewer.entities && Array.isArray(viewer.entities.values)) ? viewer.entities.values : [];
+            const set = new Set();
+            for(const ent of ents){ if(ent && ent.provinceKey) set.add(ent.provinceKey); }
+            // also include placed entries that might have removed entities
+            for(const p of placedProvinces){ if(p && p.key) set.add(p.key); else if(p && p.name){ /* add a generic name-based key to count */ set.add(p.name + '::0'); } }
+            return set.size;
+        }catch(e){ return 0; }
+    }
+
+    function updateProgressBar(){
+        try{
+            const total = getTotalFeatureCount() || file_list.length || 0;
+            const placed = placedProvinces ? placedProvinces.length : 0;
+            const pct = total > 0 ? Math.round((placed / total) * 100) : 0;
+            const lbl = document.getElementById('progressLabel'); const fill = document.getElementById('progressFill');
+            if(lbl) lbl.textContent = `Placées ${placed} / ${total} provinces`;
+            if(fill) fill.style.width = pct + '%';
+        }catch(e){}
+    }
+
+    function isPlaced(name) { return isProvincePlaced(name); }
     // register a placed province; optional `flag`, unique `key` and `attempts`
     // To support multi-word country names we store both a normalized `countryKey` (for grouping)
     // and the original `country` label (for display). This avoids breaking grouping logic while
@@ -371,13 +408,20 @@
         // store the country label as provided (display label). Keep grouping by this field.
         const countryLabel = (typeof country === 'string' && country.trim().length>0) ? country.trim() : null;
         const entry = { name, displayName, country: countryLabel };
+        // compute and store a normalized name to make future comparisons robust
+        try{
+            const norm = (name || displayName || '').toString().trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^a-z0-9]/g,'');
+            entry.normName = norm;
+        }catch(e){ entry.normName = (name || displayName || '').toString().trim().toLowerCase(); }
         if (flag) entry.flag = flag;
         if (key) entry.key = key;
         if (typeof attempts === 'number') entry.attempts = attempts;
         placedProvinces.push(entry);
         updatePlacedPanel();
         updateScoreDisplay();
-    }
+        // refresh progress UI
+        try{ updateProgressBar(); }catch(e){}
+     }
 
     function updatePlacedPanel() {
         if (!placedPanel) return;
@@ -541,27 +585,79 @@
             ent.provinceKey = `${provinceName}::${ent.featureIndex}`;
             // store a centroid signature to identify the exact tile/feature
             ent.featureCentroid = `${Number(lon).toFixed(6)},${Number(lat).toFixed(6)}`;
+            // update progress UI incrementally when a new point/entity is added
+            try{ if (typeof updateProgressBar === 'function') updateProgressBar(); }catch(e){}
             return ent;
         }catch(e){ return null; }
     }
 
+    // Robust parallel loader for state files with timeout and limited concurrency.
     async function loadAllFeatures(){
-        for(const provinceName of file_list){
-            try{ const resp = await fetch(`./states/${provinceName}.json`); if(!resp.ok) continue; const geoJson = await resp.json(); if(geoJson.features && Array.isArray(geoJson.features)) geoJson.features.forEach((f, idx)=> addPointToGlobe(provinceName,f.geometry,f.properties, idx)); }catch(e){/*ignore*/}
+        const concurrency = 6; // number of parallel fetches
+        // No blacklist: try to load all files (user requested that large files be loaded too).
+        const queue = file_list.slice();
+        const skipped = []; // collect failed files during loading
+
+        async function fetchWithTimeout(url, timeoutMs = 10000){
+            const controller = new AbortController();
+            const id = setTimeout(()=> controller.abort(), timeoutMs);
+            try{
+                const resp = await fetch(url, { signal: controller.signal });
+                clearTimeout(id);
+                return resp;
+            }catch(err){
+                clearTimeout(id);
+                throw err;
+            }
         }
-    }
+
+        async function worker(){
+            while(queue.length){
+                const name = queue.shift();
+                if(!name) break;
+                try{
+                    const resp = await fetchWithTimeout(`./states/${name}.json`, 12000);
+                    if(!resp || !resp.ok){
+                        skipped.push(name);
+                        continue;
+                    }
+                    // try parse JSON; large files may cost time but are handled per-worker
+                    let geoJson = null;
+                    try{ geoJson = await resp.json(); }catch(err){ skipped.push(name); continue; }
+                    if(geoJson && geoJson.features && Array.isArray(geoJson.features)){
+                        geoJson.features.forEach((f, idx)=> {
+                            try{ addPointToGlobe(name, f.geometry, f.properties, idx); }catch(e){}
+                        });
+                    }
+                }catch(err){
+                    // fetch aborted or other network error — skip this file
+                    skipped.push(name);
+                }
+            }
+        }
+
+        const workers = [];
+        for(let i=0;i<concurrency;i++) workers.push(worker());
+        await Promise.all(workers);
+        if(skipped.length){ console.warn('Skipped state files (failed to load or excluded):', skipped); showNotification(`${skipped.length} large/failed files skipped during load.`, 'warn', 6000); }
+        else { showNotification('All state point files loaded.', 'success', 2200); }
+        try{ updateProgressBar(); }catch(e){}
+     }
     loadAllFeatures();
 
-    async function loadProvinceByName(provinceName){
+    async function loadProvinceByName(provinceName, featureIndexParam){
         if(!provinceName) return;
         try{
             const resp = await fetch(`./states/${provinceName}.json`);
             if(!resp.ok) return;
             const geoJson = await resp.json(); if(geoJson.features && geoJson.features.length>0){
-                // By default we show feature index 0 (first feature) in the sidebar tile.
-                const displayedFeatureIndex = 0;
+                // Determine displayed feature index: use provided param if valid, otherwise default to 0
+                let displayedFeatureIndex = 0;
+                if (typeof featureIndexParam === 'number' && Number.isInteger(featureIndexParam) && featureIndexParam >= 0 && featureIndexParam < geoJson.features.length) {
+                    displayedFeatureIndex = featureIndexParam;
+                }
                 const feat0 = geoJson.features[displayedFeatureIndex];
-                const props=feat0.properties; const geometry=feat0.geometry; const displayName = props.Name_1 || props.Country || provinceName;
+                const props=feat0.properties; const geometry=feat0.geometry; const displayName = props && (props.Name_1 || props.Country) ? (props.Name_1 || props.Country) : provinceName;
                 // store flag from json if present
                 currentDisplayedFlag = geoJson.flag || null;
                 // set the centroid signature and key for the exact feature we're showing
@@ -574,7 +670,6 @@
                 const tile = document.createElement('div');
                 tile.className = 'tile';
                 tile.dataset.id = provinceName;
-                // tile is not draggable anymore; the SVG inside is draggable
                 tile.textContent = '';
 
                 // create square svg wrapper and a label; make SVG draggable (so user drags the svg)
@@ -584,23 +679,12 @@
                 svg.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
                 svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
                 svg.style.border = '1px solid #ddd';
-                // Do NOT make the inner <svg> itself draggable; make the wrapper draggable
-                svg.draggable = true;
-                // make the wrapper draggable so dragging works consistently across browsers
-                wrapper.draggable = true;
-                // Make both the svg and the wrapper (and the tile and the title) draggable — attach same handlers
-                svg.draggable = true;
-                wrapper.draggable = true;
-                tile.draggable = true;
+                svg.draggable = true; wrapper.draggable = true; tile.draggable = true;
                 const onDragStart = (e, el) => {
                     try { e.dataTransfer.setData('text/plain', currentDisplayedProvinceKey || (provinceName + '::0')); } catch (err) {}
                     e.dataTransfer.effectAllowed = 'copy';
                     try { el.classList.add('dragging'); } catch (err) {}
-                    // set a drag image using the wrapper if possible
-                    try {
-                        const rect = wrapper.getBoundingClientRect();
-                        e.dataTransfer.setDragImage(wrapper, rect.width / 2, rect.height / 2);
-                    } catch (err) { /* ignore */ }
+                    try { const rect = wrapper.getBoundingClientRect(); e.dataTransfer.setDragImage(wrapper, rect.width / 2, rect.height / 2); } catch (err) {}
                 };
                 const onDragEnd = (e, el) => { try { el.classList.remove('dragging'); } catch (err) {} };
                 wrapper.addEventListener('dragstart', (e) => onDragStart(e, wrapper));
@@ -622,7 +706,6 @@
                 // title above the SVG: include hidden flag img (to show only after 5 attempts)
                 const titleDiv = document.createElement('div');
                 titleDiv.className = 'tileTitle';
-                // build a small row with optional flag to the left
                 const titleRow = document.createElement('div');
                 titleRow.style.display = 'flex'; titleRow.style.alignItems = 'center'; titleRow.style.justifyContent = 'center'; titleRow.style.gap = '4px';
                 const flagImg = document.createElement('img'); flagImg.className = 'flag'; flagImg.alt = '';
@@ -631,26 +714,15 @@
                 const titleText = document.createElement('span'); titleText.textContent = displayName;
                 titleRow.appendChild(flagImg); titleRow.appendChild(titleText);
                 titleDiv.appendChild(titleRow);
-                // make the title draggable too (same behaviour as wrapper) to ease drag start
                 titleDiv.draggable = true;
-                titleDiv.addEventListener('dragstart', (e) => {
-                    try { e.dataTransfer.setData('text/plain', currentDisplayedProvinceKey); } catch (err) {}
-                    e.dataTransfer.effectAllowed = 'copy';
-                    titleDiv.classList.add('dragging');
-                    try {
-                        const rect = titleDiv.getBoundingClientRect();
-                        e.dataTransfer.setDragImage(titleDiv, rect.width / 2, rect.height / 2);
-                    } catch (err) {}
-                });
+                titleDiv.addEventListener('dragstart', (e) => { try { e.dataTransfer.setData('text/plain', currentDisplayedProvinceKey); } catch (err) {} titleDiv.classList.add('dragging'); try { const rect = titleDiv.getBoundingClientRect(); e.dataTransfer.setDragImage(titleDiv, rect.width / 2, rect.height / 2); } catch (err) {} });
                 titleDiv.addEventListener('dragend', () => titleDiv.classList.remove('dragging'));
 
                 sidebarContent.innerHTML = '';
-                // append title and wrapper inside the tile so the whole tile is one draggable area
                 tile.appendChild(titleDiv);
                 tile.appendChild(wrapper);
                 sidebarContent.appendChild(tile);
 
-                // reveal flag if attempts for this exact tile reached threshold
                 try{ const tries = attemptsByKey[currentDisplayedProvinceKey] || 0; if(tries >= 5 && currentDisplayedFlag){ flagImg.style.display = ''; } else { flagImg.style.display = 'none'; } }catch(e){}
 
                 currentDisplayedProvince = provinceName; currentIndex = file_list.indexOf(provinceName);
@@ -658,7 +730,7 @@
         }catch(e){/*ignore*/}
     }
 
-    async function loadRandomProvince(){ const p = getRandomProvince(); if(p) await loadProvinceByName(p); }
+    async function loadRandomProvince(){ const key = getRandomFeatureKey(); if(!key) return; const parsed = parseProvinceKeyString(key); if(!parsed) return; await loadProvinceByName(parsed.provinceName, parsed.featureIndex); }
     loadRandomProvince();
 
     // ensure Cesium infoBox is hidden unless we set viewer.selectedEntity on polygons
@@ -833,8 +905,90 @@
         });
     }
 
-    // Skip button
-    if(skipSidebar){ skipSidebar.addEventListener('click', e=>{ e.preventDefault(); selectedEntity=null; const next = pickDifferentProvince() || getRandomProvince(); if(!next) return; skipSidebar.disabled=true; loadProvinceByName(next).finally(()=>{ skipSidebar.disabled=false; }); }); }
+    // Skip button (pick a new random feature key, try to avoid the same currently displayed key)
+    if(skipSidebar){ skipSidebar.addEventListener('click', async e=>{
+        e.preventDefault(); selectedEntity=null; skipSidebar.disabled=true;
+        try{
+            let nextKey = null;
+            // try up to a few attempts to pick a different key than currently displayed
+            for (let attempt = 0; attempt < 12; attempt++){
+                const candidate = getRandomFeatureKey();
+                if (!candidate) break;
+                if (candidate !== currentDisplayedProvinceKey) { nextKey = candidate; break; }
+                // small pause (yield) to allow entities to finish loading if needed
+                await new Promise(r => setTimeout(r, 10));
+            }
+            // fallback: if still null, try pickDifferentFeatureKey once
+            if(!nextKey) nextKey = pickDifferentFeatureKey() || getRandomFeatureKey();
+            if(!nextKey) return;
+            const parsed = parseProvinceKeyString(nextKey);
+            if(!parsed) return;
+            await loadProvinceByName(parsed.provinceName, parsed.featureIndex);
+        } finally { skipSidebar.disabled=false; }
+    }); }
+
+    // Helpers for feature-level selection
+    function parseProvinceKeyString(keyOrName, featureIndexParam){ if(!keyOrName) return null; if(typeof keyOrName === 'string' && keyOrName.indexOf('::') !== -1){ const parts = keyOrName.split('::'); return { provinceName: parts[0], featureIndex: parseInt(parts[1]||'0',10) || 0 }; } return { provinceName: keyOrName, featureIndex: (typeof featureIndexParam === 'number'? featureIndexParam : 0) }; }
+
+    function isFeaturePlaced(provinceKey){
+        if(!provinceKey) return false;
+        // reuse normalize logic to compare base names safely
+        function normalize(s){ if(!s) return ''; try{ return s.toString().trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^a-z0-9]/g,''); }catch(e){ return s.toString().trim().toLowerCase(); } }
+        const parsed = parseProvinceKeyString(provinceKey);
+        const keyBase = parsed && parsed.provinceName ? parsed.provinceName : null;
+        const keyNorm = keyBase ? normalize(keyBase) : null;
+        for(const p of placedProvinces){
+            if(!p) continue;
+            // exact key match (if both have explicit key)
+            if(p.key && typeof p.key === 'string' && p.key === provinceKey) return true;
+            // compare normalized base names
+            if(keyNorm){
+                if(p.name && normalize(p.name) === keyNorm) return true;
+                if(p.displayName && normalize(p.displayName) === keyNorm) return true;
+                if(p.key && typeof p.key === 'string'){ const parts = p.key.split('::'); if(parts[0] && normalize(parts[0]) === keyNorm) return true; }
+            }
+            // fallback: compare any string fields
+            for(const k of ['name','displayName','country','title']){
+                if(p[k] && typeof p[k] === 'string' && normalize(p[k]) === keyNorm) return true;
+            }
+        }
+        return false;
+    }
+
+    // Check whether a province (by file name) has already been placed (either entirely or by any feature)
+    function isProvincePlaced(provinceName){
+        if(!provinceName) return false;
+        function normalize(s){
+            if(!s) return '';
+            try{
+                // lowercase, trim, remove diacritics, remove spaces and punctuation that may differ between sources
+                return s.toString().trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^a-z0-9]/g,'');
+            }catch(e){
+                return s.toString().trim().toLowerCase();
+            }
+        }
+        const target = normalize(provinceName);
+        for(const p of placedProvinces){
+            if(!p) continue;
+            // check explicit name
+            if(p.name && normalize(p.name) === target) return true;
+            // check displayName as fallback
+            if(p.displayName && normalize(p.displayName) === target) return true;
+            // if placed entry has a feature key like 'Province::3', compare base name
+            if(p.key && typeof p.key === 'string'){
+                const parts = p.key.split('::'); if(parts[0] && normalize(parts[0]) === target) return true;
+            }
+            // sometimes stored entries might only have a 'title' or similar; check any string-valued field
+            for(const k of ['name','displayName','country']){
+                if(p[k] && typeof p[k] === 'string' && normalize(p[k]) === target) return true;
+            }
+        }
+        return false;
+    }
+
+    function getAllUnplacedFeatureKeysFromEntities(){ const ents = viewer && viewer.entities && Array.isArray(viewer.entities.values) ? viewer.entities.values : []; const keys = []; const seen = new Set(); for(const ent of ents){ if(!ent || !ent.provinceKey) continue; if(isFeaturePlaced(ent.provinceKey)) continue; if(seen.has(ent.provinceKey)) continue; seen.add(ent.provinceKey); keys.push(ent.provinceKey); } return keys; }
+
+    function pickDifferentFeatureKey(){ const keys = getAllUnplacedFeatureKeysFromEntities(); if(!keys.length) return null; for(const k of keys){ if(k !== currentDisplayedProvinceKey) return k; } return keys[Math.floor(Math.random()*keys.length)]; }
 
     // burger toggle
     if(burgerButton){ burgerButton.addEventListener('click', ()=>{ if(!placedPanel) return; placedPanel.style.display = placedPanel.style.display==='block'?'none':'block'; }); }
@@ -942,10 +1096,21 @@
                             if(ent.country === undefined) ent.country = null;
                         });
                     }catch(e){}
+                    // compute a normalized name (normName) for each imported entry to ensure detection works
+                    try{
+                        placedProvinces.forEach(ent => {
+                            if(!ent) return;
+                            if(!ent.normName){
+                                try{ ent.normName = (ent.name || ent.displayName || '').toString().trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^a-z0-9]/g,''); }
+                                catch(e){ ent.normName = (ent.name || ent.displayName || '').toString().trim().toLowerCase(); }
+                            }
+                        });
+                    }catch(e){}
                     // restore score and attempts
                     try{ score = Number(parsed.score) || 0; updateScoreDisplay(); }catch(e){}
                     try{ Object.keys(attemptsByKey).forEach(k=>delete attemptsByKey[k]); if(parsed.attemptsByKey && typeof parsed.attemptsByKey === 'object') Object.assign(attemptsByKey, parsed.attemptsByKey); }catch(e){}
                      updatePlacedPanel();
+                    try{ updateProgressBar(); }catch(e){}
                      showNotification('Progress imported. Restoring on globe...', 'success');
                     // attempt to restore polygons on globe by fetching the state files for each placed entry
                     for(const entry of placedProvinces){
@@ -971,6 +1136,7 @@
                         }catch(e){ /* ignore per-entry errors */ }
                     }
                     updatePlacedPanel();
+                    try{ updateProgressBar(); }catch(e){}
                  }catch(e){ showNotification('Import failed: fichier invalide.', 'error'); }
             };
             fr.onerror = ()=> showNotification('Failed to read file.', 'error');
@@ -981,6 +1147,49 @@
         importBtn.addEventListener('click', ()=> importFile.click());
         importFile.addEventListener('change', (ev)=>{ const f = ev.target.files && ev.target.files[0]; if(f) importProgressFromFile(f); importFile.value = ''; });
     }catch(e){ /* non-blocking */ }
+
+    function getRandomFeatureKey() {
+        // Select a country at random (excluding provinces already placed), then a random unplaced feature inside it.
+        try {
+            const ents = (viewer && viewer.entities && Array.isArray(viewer.entities.values)) ? viewer.entities.values : [];
+            // build list of candidate countries that are not already placed
+            const candidates = file_list.filter(c => !isProvincePlaced(c));
+
+            // shuffle candidate countries to randomize selection order
+            for (let i = candidates.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1)); [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+            }
+
+            // try each candidate country until we find an unplaced feature
+            for (const country of candidates) {
+                // gather entities for this country
+                const countryEnts = ents.filter(ent => ent && ent.provinceName === country && ent.provinceKey);
+                // prefer an unplaced feature among loaded entities
+                const unplacedKeys = countryEnts.filter(ent => !isFeaturePlaced(ent.provinceKey)).map(ent => ent.provinceKey);
+                if (unplacedKeys.length) {
+                    return unplacedKeys[Math.floor(Math.random() * unplacedKeys.length)];
+                }
+                // if no entities loaded yet for this country, try to return a safe default feature index 0
+                if (!countryEnts.length) {
+                    const candidateKey = `${country}::0`;
+                    if (!isFeaturePlaced(candidateKey)) return candidateKey;
+                }
+                // otherwise continue to next candidate country
+            }
+        } catch (e) { /* ignore and fallback below */ }
+
+        // fallback: attempt to pick any unplaced feature key from currently loaded entities
+        try{
+            const keys = getAllUnplacedFeatureKeysFromEntities();
+            if (keys && keys.length) return keys[Math.floor(Math.random() * keys.length)];
+        }catch(e){}
+
+        // final fallback: choose a random province file that is not marked placed and return ::0
+        const fallbackCandidates = file_list.filter(n => !isProvincePlaced(n));
+        if (!fallbackCandidates.length) return null;
+        const chosen = fallbackCandidates[Math.floor(Math.random() * fallbackCandidates.length)];
+        return `${chosen}::0`;
+    }
 
 </script>
 </body>
